@@ -3,18 +3,35 @@ import { AppState, LineValue, HexagramData } from './types';
 import { getHexagramData, hasMovingLines } from './services/iChingLogic';
 import HexagramStage from './components/HexagramStage';
 import ResultView from './components/ResultView';
+import { WECHAT_PAY_QR_BASE64 } from './assets';
+
+// 基础路径，通常为根目录
+const QR_BASE_PATH = "qr.png";
 
 const App: React.FC = () => {
   const [appState, setAppState] = useState<AppState>(AppState.WELCOME);
   const [lines, setLines] = useState<LineValue[]>([]);
   const [originalHex, setOriginalHex] = useState<HexagramData | null>(null);
   const [transformedHex, setTransformedHex] = useState<HexagramData | undefined>(undefined);
+  const [showPayment, setShowPayment] = useState(false);
+  const [qrLoadError, setQrLoadError] = useState(false);
+  const [qrTimestamp, setQrTimestamp] = useState(Date.now());
 
   const startDivination = () => {
     setLines([]);
     setOriginalHex(null);
     setTransformedHex(undefined);
     setAppState(AppState.TOSSING);
+    
+    // Open Payment Modal
+    setShowPayment(true);
+    setQrLoadError(false); 
+    setQrTimestamp(Date.now()); // Force refresh image to avoid cache issues
+  };
+
+  const handleRetryQr = () => {
+    setQrLoadError(false);
+    setQrTimestamp(Date.now());
   };
 
   const handleTossComplete = (completedLines: LineValue[]) => {
@@ -41,10 +58,13 @@ const App: React.FC = () => {
     setLines([]);
   };
 
+  // Determine QR Source: Base64 takes priority, then file path
+  const qrSource = WECHAT_PAY_QR_BASE64 || `${QR_BASE_PATH}?t=${qrTimestamp}`;
+
   return (
     <div className="h-screen w-full flex flex-col relative selection:bg-cinnabar selection:text-white overflow-hidden">
       {/* Navigation / Header */}
-      <header className="w-full py-3 px-6 flex justify-between items-center border-b border-wood/10 bg-[#f4f1ea]/90 backdrop-blur-sm shrink-0 z-50 shadow-sm">
+      <header className="w-full py-3 px-6 flex justify-between items-center border-b border-wood/10 bg-[#f4f1ea]/90 backdrop-blur-sm shrink-0 z-40 shadow-sm">
         <div className="flex items-center gap-3 cursor-pointer" onClick={handleReset}>
           <div className="w-10 h-10 rounded-full border-2 border-ink-black bg-paper-beige flex items-center justify-center shadow-md">
              <span className="font-serif font-bold text-lg text-ink-black">易</span>
@@ -57,7 +77,6 @@ const App: React.FC = () => {
       </header>
 
       {/* Main Content */}
-      {/* Changed to overflow-hidden to ensure the main container doesn't grow beyond viewport */}
       <main className="flex-1 w-full relative overflow-hidden flex flex-col">
         <div className="h-full w-full max-w-5xl mx-auto px-4 py-4 flex flex-col">
           
@@ -112,7 +131,6 @@ const App: React.FC = () => {
           )}
 
           {/* RESULT STATE */}
-          {/* Ensures ResultView gets the full remaining height */}
           {appState === AppState.RESULT && originalHex && (
             <div className="h-full w-full flex flex-col overflow-hidden">
               <ResultView 
@@ -126,6 +144,70 @@ const App: React.FC = () => {
 
         </div>
       </main>
+
+      {/* Payment Modal */}
+      {showPayment && (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-fade-in font-sans">
+          <div className="bg-white rounded-lg shadow-2xl w-full max-w-[300px] overflow-hidden relative flex flex-col items-center">
+            {/* Header */}
+            <div className="bg-[#09bb07] w-full py-3 text-center shadow-sm">
+              <h3 className="text-white font-medium text-base tracking-wide">推荐使用微信支付</h3>
+            </div>
+            
+            <div className="p-6 pb-4 flex flex-col items-center w-full bg-white">
+              {/* Price */}
+              <div className="text-3xl font-bold text-ink-black mb-5 font-sans tracking-tighter flex items-end gap-1">
+                <span className="text-xl font-bold mb-1">¥</span>0.99
+              </div>
+              
+              {/* QR Code Area */}
+              <div className="w-44 h-44 bg-white mb-3 flex items-center justify-center relative border border-gray-100 rounded-sm overflow-hidden">
+                 {!qrLoadError ? (
+                   <img 
+                     key={qrTimestamp}
+                     src={qrSource}
+                     alt="微信支付二维码" 
+                     className="w-full h-full object-contain"
+                     onError={() => setQrLoadError(true)}
+                   />
+                 ) : (
+                   <div className="flex flex-col items-center justify-center h-full text-xs text-gray-400 bg-gray-50 p-2 text-center w-full">
+                     <p className="text-red-400 font-bold mb-1">图片加载失败</p>
+                     {WECHAT_PAY_QR_BASE64 ? (
+                        <p>Base64 数据似乎有误</p>
+                     ) : (
+                        <p>未找到 qr.png 且 assets.ts 为空</p>
+                     )}
+                     <button 
+                       onClick={handleRetryQr}
+                       className="mt-2 text-blue-500 underline hover:text-blue-700"
+                     >
+                       重试
+                     </button>
+                   </div>
+                 )}
+              </div>
+              
+              {/* Name */}
+              <div className="text-ink-black font-medium mb-6 text-sm tracking-wider">钱梦想(*晖)</div>
+              
+              {/* Footer Logo */}
+              <div className="flex items-center gap-1.5 text-xs text-[#09bb07] font-bold mb-6">
+                 <svg className="w-4 h-4 fill-current" viewBox="0 0 24 24"><path d="M20.7 2H3.3C2.6 2 2 2.6 2 3.3v17.4c0 .7.6 1.3 1.3 1.3h17.4c.7 0 1.3-.6 1.3-1.3V3.3c0-.7-.6-1.3-1.3-1.3zM12 16.5c-2.5 0-4.5-2-4.5-4.5s2-4.5 4.5-4.5 4.5 2 4.5 4.5-2 4.5-4.5 4.5zm5.5-7c-.8 0-1.5-.7-1.5-1.5s.7-1.5 1.5-1.5 1.5.7 1.5 1.5-.7 1.5-1.5 1.5z"/></svg>
+                 微信支付
+              </div>
+              
+              {/* Close/Skip Button */}
+              <button 
+                onClick={() => setShowPayment(false)}
+                className="w-full py-2.5 border border-gray-200 text-gray-500 rounded hover:bg-gray-50 hover:text-gray-700 transition-colors text-sm"
+              >
+                关闭 / 跳过
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Footer */}
       <footer className="shrink-0 py-3 text-center text-wood/30 text-xs font-serif border-t border-wood/5 bg-[#f4f1ea]">
